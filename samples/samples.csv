@@ -1,0 +1,7 @@
+file,site,true_class,age,sex
+georgia_E01642_norm.csv,georgia,Normal,74.0,1.0
+georgia_E08516_norm.csv,georgia,Normal,67.0,1.0
+georgia_E03984_rhy.csv,georgia,Rhythm / conduction,48.0,1.0
+georgia_E06929_rhy.csv,georgia,Rhythm / conduction,77.0,1.0
+georgia_E00793_str.csv,georgia,Structural / ischemic,55.0,0.0
+georgia_E03698_str.csv,georgia,Structural / ischemic,67.0,0.0
