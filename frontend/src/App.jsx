@@ -6,9 +6,9 @@ import Results from "./pages/Results.jsx";
 import Heart, { LogoMark } from "./components/Heart.jsx";
 
 const NAV = [
-  { id: "analyze", label: "Analyze" },
-  { id: "site", label: "New hospital" },
-  { id: "results", label: "Results" },
+  { id: "analyze", label: "Analyze ECG" },
+  { id: "site", label: "Tune to hospital" },
+  { id: "results", label: "Model performance" },
 ];
 
 function pageFromHash() {

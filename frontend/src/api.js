@@ -28,6 +28,7 @@ export const api = {
   site: () => request("/api/site"),
   siteRequest: (k) => request(`/api/site/request?k=${k}`, { method: "POST" }),
   siteLabel: (id, label) => request("/api/site/label", { method: "POST", body: { id, label } }),
+  feedback: (id, label) => request("/api/feedback", { method: "POST", body: { id, label } }),
   siteAdapt: () => request("/api/site/adapt", { method: "POST" }),
   siteReset: () => request("/api/site/reset", { method: "POST" }),
   results: () => request("/api/results"),

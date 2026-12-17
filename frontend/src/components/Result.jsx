@@ -1,7 +1,8 @@
 import { EcgTrace, ProbBars } from "./Charts.jsx";
 import Heart from "./Heart.jsx";
 import { LeadImportance, TwelveLead } from "./Leads.jsx";
-import { CLASS_COLORS, pct } from "../api.js";
+import { useEffect, useState } from "react";
+import { api, CLASS_COLORS, pct } from "../api.js";
 
 const MOOD = { accept: "happy", review: "thinking", defer: "dizzy" };
 const LINE = {
@@ -11,7 +12,43 @@ const LINE = {
 };
 const BADGE = { accept: ["ok", "Accept"], review: ["warn", "Review"], defer: ["warn", "Defer"] };
 
-export default function Result({ r, classes }) {
+function YourRead({ r, classes, onFeedback }) {
+  const [given, setGiven] = useState(r.my_read || null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => { setGiven(r.my_read || null); setErr(""); }, [r]);
+  const send = async (label) => {
+    setBusy(true);
+    setErr("");
+    try {
+      const st = await api.feedback(r.feedback_id, label);
+      r.my_read = label;
+      setGiven(label);
+      onFeedback && onFeedback(st);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="yourread">
+      <div>
+        <b>Your read</b>
+        <p className="small muted">{given ? `Saved as ${given}. Cardiax will learn from it the next time the model is tuned.` : "Confirm or correct the result. Your reads are used to tune Cardiax to this hospital."}</p>
+      </div>
+      <div className="qbtns">
+        <button className="btn small" disabled={busy} aria-pressed={given === r.prediction} onClick={() => send(r.prediction)}>Agree</button>
+        {classes.filter((c) => c !== r.prediction).map((c) => (
+          <button key={c} className="btn small flat" style={{ "--c": CLASS_COLORS[classes.indexOf(c)] }} disabled={busy} aria-pressed={given === c} onClick={() => send(c)}>It's {c}</button>
+        ))}
+      </div>
+      {err && <p className="error">{err}</p>}
+    </div>
+  );
+}
+
+export default function Result({ r, classes, onFeedback }) {
   const top = classes.indexOf(r.prediction);
   const mood = r.decision === "accept" && top === 0 ? "happy" : r.decision === "accept" ? "worried" : MOOD[r.decision];
   const [cls, lab] = BADGE[r.decision];
@@ -20,17 +57,17 @@ export default function Result({ r, classes }) {
       <section className="card" style={{ "--i": 0 }}>
         <header>
           <h2>Result</h2>
-          <span className="aside">{r.model === "site-adapted" ? "site-adapted model" : "base model"} · {r.latency_ms} ms</span>
+          <span className="aside">model {r.model_detail} · {r.latency_ms} ms</span>
         </header>
         <div className="body stack" style={{ gap: 18 }}>
           <div className="verdict">
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
               <span className="bubble">{LINE[r.decision]}</span>
-              <Heart mood={mood} size={150} />
+              <Heart mood={mood} size={110} />
             </div>
             <div className="stack" style={{ gap: 10 }}>
               <span className={`badge ${cls}`}><span className="pip" />{lab}</span>
-              <div className="cat" style={{ color: CLASS_COLORS[top] }}>{r.prediction}</div>
+              <div className="cat">{r.prediction}</div>
               <div className="setline">
                 <span className="muted small">Prediction set ({pct(r.coverage_target, 0)} coverage):</span>
                 <div className="chips">
@@ -45,6 +82,7 @@ export default function Result({ r, classes }) {
             </div>
           </div>
           <ProbBars probabilities={r.probabilities} tiers={classes} />
+          <YourRead r={r} classes={classes} onFeedback={onFeedback} />
           <div className="kpis">
             <div className="kpi coral"><span className="k">Heart rate</span><span className="v">{r.heart_rate ?? "–"}</span><span className="s">bpm</span></div>
             <div className="kpi sun"><span className="k">RR irregularity</span><span className="v">{r.rr_irregularity}</span><span className="s">coefficient of variation</span></div>

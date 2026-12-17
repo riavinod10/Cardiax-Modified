@@ -16,7 +16,6 @@ function Upload() {
 export default function Analyze({ health }) {
   const [files, setFiles] = useState([]);
   const [fs, setFs] = useState("");
-  const [siteModel, setSiteModel] = useState(false);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -32,15 +31,14 @@ export default function Analyze({ health }) {
     api.samples().then(setSamples).catch(() => setSamples([]));
   }, []);
 
+  const refreshSite = () => api.site().then(setSite).catch(() => setSite(null));
+
   useEffect(() => {
-    if (health?.ready) api.site().then(setSite).catch(() => setSite(null));
+    if (health?.ready) refreshSite();
   }, [health?.ready]);
 
   const adapted = !!site && site.history.length > 1;
 
-  useEffect(() => {
-    if (!adapted) setSiteModel(false);
-  }, [adapted]);
   const trainedOn = health?.trained_on?.join(" and ") || "two hospitals";
   const newSite = health?.new_site || "the new hospital";
 
@@ -57,11 +55,11 @@ export default function Analyze({ health }) {
     const fd = new FormData();
     fileList.forEach((f) => fd.append("files", f));
     if (fs) fd.append("fs", fs);
-    fd.append("site_model", siteModel ? "true" : "false");
+    fd.append("site_model", "true");
     try {
       const r = await api.analyze(fd);
       const short = (r.file || "ECG").replace(/\.[^.]+$/, "");
-      r.label = `${short} · ${r.model === "site-adapted" ? "site-adapted" : "base"}`;
+      r.label = short;
       setResults((prev) => [r, ...prev].slice(0, 8));
       setActive(0);
     } catch (e) {
@@ -101,6 +99,13 @@ export default function Analyze({ health }) {
       <h1>Check an <span className="serif">ECG</span></h1>
       <p>Upload a 10-second 12-lead ECG. Cardiax returns a set of categories that contains the right answer about {Math.round((1 - (health?.alpha ?? 0.1)) * 100)}% of the time, and decides whether to accept, send for review or defer.</p>
     </div>
+    {site && (
+      <div className={`status-strip ${site.adapted ? "ok" : ""}`}>
+        <span><b>Hospital:</b> {newSite}</span>
+        <span><b>Model:</b> {site.adapted ? site.model_detail : "trained at other hospitals, not tuned to this one yet"}</span>
+        <a href="#site">{site.adapted ? "Tune further" : "Tune it to this hospital"} →</a>
+      </div>
+    )}
     <div className="analyze">
       <div className="stack">
         <form className="card" onSubmit={submit}>
@@ -127,19 +132,6 @@ export default function Analyze({ health }) {
                 <span>Sampling rate (Hz, CSV only)</span>
                 <input value={fs} onChange={(e) => setFs(e.target.value)} placeholder="auto-detect" inputMode="numeric" />
               </label>
-              <div className="field toggle">
-                <span>Model</span>
-                <div className="seg">
-                  <button type="button" aria-pressed={!siteModel} onClick={() => setSiteModel(false)}>Base</button>
-                  <button type="button" aria-pressed={siteModel} disabled={!adapted} title={adapted ? "" : "Adapt the model on the New hospital page first"} onClick={() => setSiteModel(true)}>Site-adapted</button>
-                </div>
-                <span className="hint">
-                  {siteModel && adapted
-                    ? `Site-adapted: the model after the agent adapted it to ${newSite} with ${site.labelled} cardiologist labels (${site.choice}).`
-                    : `Base: trained on ${trainedOn} only. `}
-                  {!adapted && <>Site-adapted is available after you adapt the model on the <a href="#site">New hospital</a> page.</>}
-                </span>
-              </div>
             </div>
             {error && <p className="error">{error}</p>}
             <button className="btn go" disabled={busy || !health?.ready}>{busy ? "Analyzing…" : "Analyze"}</button>
@@ -167,12 +159,12 @@ export default function Analyze({ health }) {
           </div>
         )}
         {r ? (
-          <Result r={r} classes={classes} />
+          <Result r={r} classes={classes} onFeedback={(st) => setSite(st)} />
         ) : (
           <section className="card empty">
             <header><h2>{busy ? "Reading the ECG…" : "How it works"}</h2><span className="aside">pick a sample to try it</span></header>
             <div className="body empty-body">
-              <Heart mood={busy ? "loading" : "idle"} size={130} />
+              <Heart mood={busy ? "loading" : "idle"} size={100} />
               <ol className="how">
                 <li><b>Upload or pick a sample.</b><span>A 10-second, 12-lead ECG as CSV or WFDB. It is filtered and resampled to 100 Hz.</span></li>
                 <li><b>Two models read it.</b><span>XGBoost on 609 ECG features and a 1D ResNet on the raw signal; their probabilities are combined.</span></li>

@@ -69,7 +69,7 @@ export function EcgTrace({ preview, height = 220 }) {
         <text key={i} x={pad.l - 8} y={ys(v) + 4} fill="#74777c" fontSize="12" fontWeight="600" textAnchor="end">{v.toFixed(1)}</text>
       ))}
       <text x={pad.l - 8} y={H - pad.b + 16} fill="#74777c" fontSize="12" fontWeight="600" textAnchor="end">mV</text>
-      <path className="trace" d={path} fill="none" stroke="#EA5F3A" strokeWidth="2.2" strokeLinejoin="round" />
+      <path className="trace" pathLength="1" d={path} fill="none" stroke="#EA5F3A" strokeWidth="2.2" strokeLinejoin="round" />
       {peaks.map(([x, y], i) => (
         <circle key={i} className="peak" style={{ animationDelay: `${0.2 + (i / Math.max(1, peaks.length)) * 2}s` }} cx={x} cy={y} r="6" fill="#FFCF4F" stroke="#282929" strokeWidth="2.2" />
       ))}

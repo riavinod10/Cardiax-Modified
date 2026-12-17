@@ -9,6 +9,9 @@ const TABLES = [
   ["class_metrics", "Per-class results at the unseen site"],
   ["conformal", "Prediction-set coverage"],
   ["adaptation", "Adaptation with cardiologist labels"],
+  ["latency", "Latency"],
+  ["shap_groups", "Feature groups (SHAP)"],
+  ["error_heart_rate", "Heart rate behind the errors"],
 ];
 
 const CAPTIONS = {
@@ -16,9 +19,14 @@ const CAPTIONS = {
   adaptation: "Accuracy and coverage as the agent requests more labels",
   roc: "ROC curves per class at the unseen site",
   pr: "Precision-recall curves per class at the unseen site",
-  reliability: "Calibration of the 1D ResNet at the unseen site",
+  reliability: "Calibration of the ensemble at the unseen site",
   confusion: "Confusion matrix at the unseen site",
+  failures: "Most confident errors at the unseen site",
+  shap: "Feature importance (SHAP) of the XGBoost model",
 };
+
+const SITE_NAMES = { ptbxl: "PTB-XL (Germany)", china: "Chapman-Shaoxing / Ningbo (China)", georgia: "Georgia (USA)" };
+const MODEL_NAMES = { ensemble: "Ensemble", "1d": "1D ResNet", features: "XGBoost", inceptiontime: "InceptionTime" };
 
 function fmt(v) {
   if (typeof v === "number") return Number.isInteger(v) ? v : v.toFixed(3);
@@ -26,9 +34,13 @@ function fmt(v) {
 }
 
 function caption(name) {
-  const key = Object.keys(CAPTIONS).find((k) => name.startsWith(k));
-  const site = name.replace(".png", "").split("_").pop();
-  return [CAPTIONS[key] || name, key === "summary_domain_shift" ? "" : site];
+  const stem = name.replace(".png", "");
+  const key = Object.keys(CAPTIONS).find((k) => stem === k || stem.startsWith(k + "_"));
+  const parts = stem.split("_");
+  const site = SITE_NAMES[parts[parts.length - 1]] || "";
+  let cap = CAPTIONS[key] || stem;
+  if (key === "confusion") cap = `Confusion matrix at the unseen site (${MODEL_NAMES[parts[1]] || parts[1]})`;
+  return [cap, site];
 }
 
 export default function Results() {
@@ -42,7 +54,7 @@ export default function Results() {
   }, []);
 
   if (error) return <p className="error">{error}</p>;
-  if (!res) return <div style={{ display: "grid", placeItems: "center", padding: 40 }}><Heart mood="loading" size={150} /></div>;
+  if (!res) return <div style={{ display: "grid", placeItems: "center", padding: 40 }}><Heart mood="loading" size={100} /></div>;
   if (!Object.keys(res.tables).length) {
     return (
       <section className="card"><div className="body row" style={{ gap: 18 }}>
@@ -55,7 +67,7 @@ export default function Results() {
   return (
     <div className="stack">
       <div className="hero-head">
-        <span className="tag">Evaluation</span>
+        <span className="tag">For reviewers</span>
         <h1>How well it <span className="serif">holds up</span></h1>
         <p>Every number here comes from patient-wise splits. Each hospital is held out in turn, and the model is tested on it without having seen any of its ECGs.</p>
       </div>
@@ -80,7 +92,7 @@ export default function Results() {
         <header><h2>Figures</h2><span className="aside">{res.figures.length} figures · click to enlarge</span></header>
         <div className="body figs">
           {[...res.figures].sort((a, b) => {
-            const order = ["summary", "adaptation", "roc", "pr", "confusion", "reliability"];
+            const order = ["summary", "adaptation", "roc", "pr_", "confusion", "reliability", "shap", "failures"];
             const r = (n) => order.findIndex((o) => n.startsWith(o));
             return r(a) - r(b) || a.localeCompare(b);
           }).map((f) => {
