@@ -48,6 +48,55 @@ class ECGResNet(nn.Module):
         return self.head(self.drop(self.embed(x)))
 
 
+class InceptionModule(nn.Module):
+    def __init__(self, cin, nf=32, kernels=(39, 19, 9), bottleneck=32):
+        super().__init__()
+        self.bottleneck = nn.Conv1d(cin, bottleneck, 1, bias=False) if cin > 1 else nn.Identity()
+        bc = bottleneck if cin > 1 else cin
+        self.convs = nn.ModuleList([nn.Conv1d(bc, nf, k, padding=k // 2, bias=False) for k in kernels])
+        self.pool = nn.Sequential(nn.MaxPool1d(3, 1, 1), nn.Conv1d(cin, nf, 1, bias=False))
+        self.bn = nn.BatchNorm1d(nf * (len(kernels) + 1))
+
+    def forward(self, x):
+        b = self.bottleneck(x)
+        return F.relu(self.bn(torch.cat([c(b) for c in self.convs] + [self.pool(x)], 1)))
+
+
+class InceptionTime(nn.Module):
+    def __init__(self, n_leads=12, n_classes=3, nf=32, depth=6):
+        super().__init__()
+        self.pre = nn.Sequential(nn.Conv1d(n_leads, n_leads, 3, 2, 1, groups=n_leads, bias=False))
+        mods, shortcuts, cin, res_in = [], [], n_leads, n_leads
+        out = nf * 4
+        for d in range(depth):
+            mods.append(InceptionModule(cin, nf))
+            cin = out
+            if d % 3 == 2:
+                shortcuts.append(nn.Sequential(nn.Conv1d(res_in, out, 1, bias=False), nn.BatchNorm1d(out)))
+                res_in = out
+        self.mods = nn.ModuleList(mods)
+        self.shortcuts = nn.ModuleList(shortcuts)
+        self.emb_dim = 2 * out
+        self.drop = nn.Dropout(0.3)
+        self.head = nn.Linear(self.emb_dim, n_classes)
+
+    def embed(self, x):
+        x = self.pre(x)
+        res = x
+        for d, m in enumerate(self.mods):
+            x = m(x)
+            if d % 3 == 2:
+                x = F.relu(x + self.shortcuts[d // 3](res))
+                res = x
+        return torch.cat([x.mean(-1), x.amax(-1)], 1)
+
+    def forward(self, x):
+        return self.head(self.drop(self.embed(x)))
+
+
+ARCHS = {"resnet": ECGResNet, "inception": InceptionTime}
+
+
 def augment(x, lead_drop=0.1):
     b, l, n = x.shape
     x = x * (0.8 + 0.4 * torch.rand(b, 1, 1)) * (0.9 + 0.2 * torch.rand(b, l, 1))
@@ -75,7 +124,7 @@ def batches(sig, idx, bs, shuffle=False):
 
 
 def train_model(sig, y, tr_idx, va_idx, epochs=20, bs=128, lr=2e-3, threads=None, groups=None,
-                samples_per_epoch=20000, log=print):
+                samples_per_epoch=20000, arch="resnet", log=print):
     from sklearn.metrics import balanced_accuracy_score
     if threads:
         torch.set_num_threads(threads)
@@ -85,7 +134,7 @@ def train_model(sig, y, tr_idx, va_idx, epochs=20, bs=128, lr=2e-3, threads=None
     tr_idx = np.asarray(tr_idx)
     groups = y[tr_idx] if groups is None else np.asarray(groups)
     per_epoch = min(samples_per_epoch, max(len(tr_idx), bs)) if samples_per_epoch else len(tr_idx)
-    model = ECGResNet()
+    model = ARCHS[arch]()
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-3)
     steps = epochs * int(np.ceil(per_epoch / bs))
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=max(steps, 1))

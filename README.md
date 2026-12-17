@@ -25,7 +25,7 @@ D:\Datasets\georgia     g1\E00001.hea / .mat ...
 ## Method
 
 1. **Leave-one-site-out evaluation.** Train on two hospitals, test on the third, which the model never sees. Patient-wise splits throughout.
-2. **Models.** Hand-crafted features (rhythm, median-beat morphology, spectra) with XGBoost, a 12-lead 1D ResNet, and their ensemble (geometric mean of the two models' probabilities). Training draws equally from every hospital and class, so the largest hospital's case mix does not dominate, with amplitude, noise, baseline and lead-dropout augmentation.
+2. **Models.** Hand-crafted features (rhythm, median-beat morphology, spectra) with XGBoost, a 12-lead 1D ResNet, InceptionTime as a second end-to-end deep baseline, and the ensemble of XGBoost and the ResNet (geometric mean of the two models' probabilities). Training draws equally from every hospital and class, so the largest hospital's case mix does not dominate, with amplitude, noise, baseline and lead-dropout augmentation.
 3. **Same-hospital evaluation.** The same models trained on all three hospitals and tested on held-out patients, for comparison with published single-dataset results.
 4. **Conformal prediction sets.** Each ECG gets the set of categories that contains the true one with 90% probability at the training sites. The set size drives triage: one category = accept, two = cardiologist review, three = defer.
 5. **Site agent.** It works on the ensemble. At the new hospital the agent
@@ -51,7 +51,7 @@ python -m cardiax.run report
 
 The first `all` is a quick trial on 1,500 ECGs per site. The second runs everything (about 2–3 hours on a laptop CPU; `--epochs 15` is faster): it builds a 100 Hz cache in `D:\Datasets\cardiax_cache`, extracts features, trains and tests one fold per hospital, runs the adaptation experiments, trains the same-hospital models, writes `results/` and exports sample ECGs for the app.
 
-Single steps: `prepare`, `labels`, `train [--targets georgia] [--epochs 10]`, `adapt` (re-runs only the adaptation experiments with the saved models), `report`, `samples`.
+Single steps: `prepare`, `labels`, `train [--targets georgia] [--epochs 10]`, `adapt` (re-runs only the adaptation experiments with the saved models), `baseline` (trains InceptionTime on the same splits and adds it to every table), `report`, `samples`.
 
 ## App
 

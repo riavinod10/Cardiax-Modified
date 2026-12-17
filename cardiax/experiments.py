@@ -250,3 +250,83 @@ def run(targets=None, epochs=20, threads=None, budgets=(10, 20, 50, 100, 200), r
     from .report import write_tables
     write_tables(summary)
     return summary
+
+
+def run_baseline(arch="inception", epochs=15, threads=None, targets=None, pooled=True, log=print):
+    from .models import ARCHS
+    names = {"inception": "InceptionTime"}
+    label = names.get(arch, arch)
+    idx, sig = D.load_cache()
+    y_all = idx.label.values.astype(np.int64)
+    X_all = get_features(idx, sig, log)
+    summary = json.load(open(C.RESULTS / "results.json"))
+
+    def save():
+        with open(C.RESULTS / "results.json", "w") as f:
+            json.dump(summary, f, indent=1, default=float)
+
+    def load_existing(tag):
+        out = {}
+        xp, rp = C.MODELS / f"xgb_{tag}.joblib", C.MODELS / f"resnet_{tag}.pt"
+        if xp.exists() and rp.exists():
+            m = ARCHS["resnet"]()
+            m.load_state_dict(torch.load(rp, map_location="cpu"))
+            m.eval()
+            out = (joblib.load(xp), m)
+        return out
+
+    for tgt in targets or list(summary["folds"]):
+        t0 = time.time()
+        log(f"\n=== {label} baseline, unseen site: {C.SITES[tgt]['name']} ===")
+        I = roles_for(idx, tgt)
+        g = site_groups(idx, I["train"], y_all)
+        model = train_model(sig, y_all, I["train"], I["val"], epochs=epochs, threads=threads, groups=g, arch=arch, log=log)
+        torch.save(model.state_dict(), C.MODELS / f"{arch}_unseen_{tgt}.pt")
+        pi, pu, pc = (predict(model, sig, I[k]) for k in ["test", "target", "cal"])
+        q = CP.quantile(CP.scores(pc, y_all[I["cal"]]))
+        fold = summary["folds"][tgt]
+        fold["models"][label] = {
+            "in_domain": summarize(pi, y_all[I["test"]]),
+            "unseen_site": summarize(pu, y_all[I["target"]]),
+            "conformal_in_domain": CP.evaluate(pi, y_all[I["test"]], q),
+            "conformal_unseen": CP.evaluate(pu, y_all[I["target"]], q),
+        }
+        r = fold["models"][label]
+        log(f"    {label}: same sites {r['in_domain']['accuracy']:.3f} | unseen site {r['unseen_site']['accuracy']:.3f} "
+            f"| unseen AUC {r['unseen_site']['macro_auc']:.3f} | unseen coverage {r['conformal_unseen']['coverage']:.3f}")
+        store = {(label, "in_domain"): (pi, y_all[I["test"]]), (label, "unseen_site"): (pu, y_all[I["target"]])}
+        ex = load_existing(f"unseen_{tgt}")
+        if ex:
+            for name, p in model_probs(ex[0], ex[1], X_all, sig, I["target"]).items():
+                store[(name, "unseen_site")] = (p, y_all[I["target"]])
+        FG.fold_figures(tgt, store, fold)
+        log(f"  finished in {(time.time() - t0) / 60:.1f} min")
+        save()
+
+    if pooled and summary.get("pooled"):
+        t0 = time.time()
+        log(f"\n=== {label} baseline, same-hospital evaluation ===")
+        keep = idx.ok.values.astype(bool)
+        roles = np.full(len(idx), "", object)
+        roles[keep] = D.split_ids(idx[keep])
+        I = {r: np.where(roles == r)[0] for r in ["train", "val", "cal", "test"]}
+        g = site_groups(idx, I["train"], y_all)
+        model = train_model(sig, y_all, I["train"], I["val"], epochs=epochs, threads=threads, groups=g, arch=arch, log=log)
+        torch.save(model.state_dict(), C.MODELS / f"{arch}_pooled.pt")
+        pt, pc = predict(model, sig, I["test"]), predict(model, sig, I["cal"])
+        r = {"all_sites": summarize(pt, y_all[I["test"]])}
+        for s in C.SITES:
+            m = idx.site.values[I["test"]] == s
+            if m.any():
+                r[s] = summarize(pt[m], y_all[I["test"]][m], ci=False)
+        r["conformal"] = CP.evaluate(pt, y_all[I["test"]], CP.quantile(CP.scores(pc, y_all[I["cal"]])))
+        summary["pooled"]["models"][label] = r
+        log(f"    {label}: accuracy {r['all_sites']['accuracy']:.3f}, balanced {r['all_sites']['balanced_accuracy']:.3f}, "
+            f"macro AUC {r['all_sites']['macro_auc']:.3f}, coverage {r['conformal']['coverage']:.3f}")
+        log(f"  finished in {(time.time() - t0) / 60:.1f} min")
+        save()
+
+    FG.summary_figures(summary)
+    from .report import write_tables
+    write_tables(summary)
+    return summary

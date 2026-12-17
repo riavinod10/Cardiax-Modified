@@ -60,6 +60,12 @@ def main():
     t.add_argument("--threads", type=int)
     t.add_argument("--repeats", type=int, default=5)
     t.add_argument("--features-only", action="store_true")
+    bl = sub.add_parser("baseline", help="train an extra deep baseline on the same splits and add it to the results")
+    bl.add_argument("--arch", default="inception", choices=["inception"])
+    bl.add_argument("--epochs", type=int, default=15)
+    bl.add_argument("--threads", type=int)
+    bl.add_argument("--targets", nargs="+", choices=list(C.SITES))
+    bl.add_argument("--skip-pooled", action="store_true")
     ad = sub.add_parser("adapt", help="re-run only the adaptation experiments with the saved models")
     ad.add_argument("--targets", nargs="+", choices=list(C.SITES))
     ad.add_argument("--repeats", type=int, default=5)
@@ -83,10 +89,14 @@ def main():
         run(targets=getattr(args, "targets", None), epochs=args.epochs, threads=args.threads,
             repeats=getattr(args, "repeats", 5), skip_deep=getattr(args, "features_only", False),
             pooled=not getattr(args, "skip_pooled", False))
+    if args.cmd == "baseline":
+        from .experiments import run_baseline
+        run_baseline(arch=args.arch, epochs=args.epochs, threads=args.threads, targets=args.targets,
+                     pooled=not args.skip_pooled)
     if args.cmd == "adapt":
         from .experiments import readapt
         readapt(targets=args.targets, repeats=args.repeats)
-    if args.cmd in ("report", "train", "all", "adapt"):
+    if args.cmd in ("report", "train", "all", "adapt", "baseline"):
         from .report import print_report
         print_report()
     if args.cmd in ("samples", "all", "adapt"):

@@ -22,7 +22,7 @@ METHOD_COLORS = {
     "Proposed agent (half conformal-selected labels)": "#f783ac",
     "Proposed agent (random labels)": "#c2255c",
 }
-MODEL_COLORS = {"Features + XGBoost": "#1c7ed6", "1D ResNet": "#f08c00", "Ensemble (XGBoost + ResNet)": "#c2255c"}
+MODEL_COLORS = {"Features + XGBoost": "#1c7ed6", "1D ResNet": "#f08c00", "Ensemble (XGBoost + ResNet)": "#c2255c", "InceptionTime": "#2b8a3e"}
 
 
 def _style(ax):
