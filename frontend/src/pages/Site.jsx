@@ -178,6 +178,9 @@ export default function Site({ health }) {
             <button className="btn go" disabled={!!busy || s.labelled === 0} onClick={() => call("adapt", api.siteAdapt)}>{busy === "adapt" ? "Adapting…" : `Adapt with ${s.labelled} labels`}</button>
             <button className="btn small flat" disabled={!!busy} onClick={() => call("reset", api.siteReset)}>Start over</button>
           </div>
+          {s.history.length > 1 && (
+            <p className="small">The adapted model is now available as <b>Site-adapted</b> on the <a href="#analyze">Analyze</a> page.</p>
+          )}
           {error && <p className="error">{error}</p>}
           <div className="scroll-x">
             <table className="t tight">

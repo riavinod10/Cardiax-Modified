@@ -392,3 +392,7 @@ td.bad { color: #c92a2a !important; font-weight: 700; }
 }
 .kpi { display: flex; flex-direction: column; border: 2px solid var(--ink); border-radius: var(--r-sm); }
 .field.toggle .seg { display: inline-flex; flex-direction: row; width: auto; }
+.field .hint { line-height: 1.45; }
+.field .hint a { color: var(--indigo); font-weight: 600; }
+.seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+.seg button:disabled:hover { background: none; }

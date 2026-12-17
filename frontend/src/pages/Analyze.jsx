@@ -26,9 +26,23 @@ export default function Analyze({ health }) {
   const input = useRef(null);
   const classes = health?.classes || ["Normal", "Rhythm / conduction", "Structural / ischemic"];
 
+  const [site, setSite] = useState(null);
+
   useEffect(() => {
     api.samples().then(setSamples).catch(() => setSamples([]));
   }, []);
+
+  useEffect(() => {
+    if (health?.ready) api.site().then(setSite).catch(() => setSite(null));
+  }, [health?.ready]);
+
+  const adapted = !!site && site.history.length > 1;
+
+  useEffect(() => {
+    if (!adapted) setSiteModel(false);
+  }, [adapted]);
+  const trainedOn = health?.trained_on?.join(" and ") || "two hospitals";
+  const newSite = health?.new_site || "the new hospital";
 
   const pick = (list) => {
     const arr = Array.from(list || []);
@@ -46,7 +60,8 @@ export default function Analyze({ health }) {
     fd.append("site_model", siteModel ? "true" : "false");
     try {
       const r = await api.analyze(fd);
-      r.label = label || r.file;
+      const short = (r.file || "ECG").replace(/\.[^.]+$/, "");
+      r.label = `${short} · ${r.model === "site-adapted" ? "site-adapted" : "base"}`;
       setResults((prev) => [r, ...prev].slice(0, 8));
       setActive(0);
     } catch (e) {
@@ -80,13 +95,14 @@ export default function Analyze({ health }) {
   const r = results[active];
 
   return (
+    <div className="stack">
+    <div className="hero-head">
+      <span className="tag">12-lead ECG triage</span>
+      <h1>Check an <span className="serif">ECG</span></h1>
+      <p>Upload a 10-second 12-lead ECG. Cardiax returns a set of categories that contains the right answer about {Math.round((1 - (health?.alpha ?? 0.1)) * 100)}% of the time, and decides whether to accept, send for review or defer.</p>
+    </div>
     <div className="analyze">
       <div className="stack">
-        <div className="hero-head">
-          <span className="tag">12-lead ECG triage</span>
-          <h1>Check an <span className="serif">ECG</span></h1>
-          <p>Upload a 10-second 12-lead ECG. Cardiax returns a set of categories that contains the right answer about {Math.round((1 - (health?.alpha ?? 0.1)) * 100)}% of the time, and decides whether to accept, send for review or defer.</p>
-        </div>
         <form className="card" onSubmit={submit}>
           <header><h2>Upload</h2><span className="aside">CSV or WFDB (.hea + .mat/.dat)</span></header>
           <div className="body stack">
@@ -111,13 +127,19 @@ export default function Analyze({ health }) {
                 <span>Sampling rate (Hz, CSV only)</span>
                 <input value={fs} onChange={(e) => setFs(e.target.value)} placeholder="auto-detect" inputMode="numeric" />
               </label>
-              <label className="field toggle">
+              <div className="field toggle">
                 <span>Model</span>
                 <div className="seg">
                   <button type="button" aria-pressed={!siteModel} onClick={() => setSiteModel(false)}>Base</button>
-                  <button type="button" aria-pressed={siteModel} onClick={() => setSiteModel(true)}>Site-adapted</button>
+                  <button type="button" aria-pressed={siteModel} disabled={!adapted} title={adapted ? "" : "Adapt the model on the New hospital page first"} onClick={() => setSiteModel(true)}>Site-adapted</button>
                 </div>
-              </label>
+                <span className="hint">
+                  {siteModel && adapted
+                    ? `Site-adapted: the model after the agent adapted it to ${newSite} with ${site.labelled} cardiologist labels (${site.choice}).`
+                    : `Base: trained on ${trainedOn} only. `}
+                  {!adapted && <>Site-adapted is available after you adapt the model on the <a href="#site">New hospital</a> page.</>}
+                </span>
+              </div>
             </div>
             {error && <p className="error">{error}</p>}
             <button className="btn go" disabled={busy || !health?.ready}>{busy ? "Analyzing…" : "Analyze"}</button>
@@ -125,7 +147,7 @@ export default function Analyze({ health }) {
         </form>
         {samples.length > 0 && (
           <section className="card">
-            <header><h2>Try a sample</h2><span className="aside">ECGs from the hospital the model never trained on</span></header>
+            <header><h2>Try a sample</h2><span className="aside">from the hospital the model never saw</span></header>
             <div className="body samples">
               {samples.map((s) => (
                 <button key={s.file} className="btn small flat" disabled={busy || !health?.ready} onClick={() => useSample(s)}>
@@ -148,13 +170,20 @@ export default function Analyze({ health }) {
           <Result r={r} classes={classes} />
         ) : (
           <section className="card empty">
-            <div className="body" style={{ display: "grid", placeItems: "center", gap: 10, padding: 40 }}>
-              <Heart mood={busy ? "loading" : "idle"} size={190} />
-              <p className="muted">{busy ? "Reading the ECG…" : "Results will show up here."}</p>
+            <header><h2>{busy ? "Reading the ECG…" : "How it works"}</h2><span className="aside">pick a sample to try it</span></header>
+            <div className="body empty-body">
+              <Heart mood={busy ? "loading" : "idle"} size={130} />
+              <ol className="how">
+                <li><b>Upload or pick a sample.</b><span>A 10-second, 12-lead ECG as CSV or WFDB. It is filtered and resampled to 100 Hz.</span></li>
+                <li><b>Two models read it.</b><span>XGBoost on 609 ECG features and a 1D ResNet on the raw signal; their probabilities are combined.</span></li>
+                <li><b>You get a prediction set.</b><span>The categories that contain the right answer about 90% of the time, plus the leads that drove the result.</span></li>
+                <li><b>Triage decision.</b><span>One category: accept. Two: cardiologist review. Three: full manual read.</span></li>
+              </ol>
             </div>
           </section>
         )}
       </div>
+    </div>
     </div>
   );
 }
