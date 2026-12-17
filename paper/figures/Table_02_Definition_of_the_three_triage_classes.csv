@@ -1,0 +1,5 @@
+﻿"Class","Clinical content","Example SNOMED-CT codes (Chapman/Ningbo, Georgia)","PTB-XL statements"
+"Normal","Normal sinus rhythm, no rhythm, conduction or structural finding","426783006 (sinus rhythm)","NORM"
+"Rhythm / conduction","Atrial fibrillation and flutter, brady- and tachycardias, ectopic beats, bundle-branch and AV blocks, pacing","164889003 (AF), 426177001 (sinus bradycardia), 427084000 (sinus tachycardia), 59118001 (RBBB), 270492004 (1st-degree AV block), 284470004 (PAC)","Class CD; AFIB, AFLT, STACH, SBRAD, SARRH, SVTAC, PSVT, PACE, PVC, PAC, LPR"
+"Structural / ischemic","Infarction, ischemia, ST/T abnormality, ventricular or atrial hypertrophy","164865005 (MI), 164861001 (ischemia), 164934002 (T-wave abnormality), 429622005 (ST depression), 164873001 (LVH)","Classes MI, STTC, HYP"
+"Excluded","Both a rhythm and a structural finding, or only unmapped codes","—","—"

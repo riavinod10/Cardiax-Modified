@@ -1,0 +1,7 @@
+﻿"Component","Setting"
+"XGBoost","Up to 1,000 trees, learning rate 0.05, max depth 6, subsample 0.8, column sample 0.5, early stopping after 50 rounds, hospital–class balanced weights"
+"1D ResNet","AdamW (learning rate 2×10⁻³, weight decay 10⁻³), one-cycle schedule, batch 128, 20 epochs × 20,000 sampled ECGs, label smoothing 0.05, dropout 0.1 (blocks) and 0.3 (head)"
+"InceptionTime","As the ResNet, 15 epochs"
+"Ensemble","Geometric mean of XGBoost and ResNet probabilities"
+"Conformal sets","Least-ambiguous set-valued score 1 − p(true class) [41], target coverage 90% (α = 0.1), calibration on 10% of training-hospital patients"
+"Site agent","Label budgets 10, 20, 50, 100, 200; half random, half conformal-selected (ablation); 8 candidate strategies; 5-fold cross-validated log-loss on random labels; last-layer refit with L2 pull towards the source weights (λ = 1 or 10); 5 repeats per budget"
