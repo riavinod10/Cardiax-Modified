@@ -65,16 +65,17 @@ def site_groups(idx, ii, y_all):
 
 
 def roles_for(idx, tgt):
-    keep = idx.ok.values.astype(bool)
+    keep = D.split_mask(idx)
+    ok = idx.ok.values.astype(bool)
     src_mask = (idx.site != tgt).values & keep
     tgt_mask = (idx.site == tgt).values & keep
     roles = np.full(len(idx), "", object)
     roles[src_mask] = D.split_ids(idx[src_mask])
     roles[tgt_mask] = D.target_split(idx[tgt_mask])
-    I = {r: np.where(roles == r)[0] for r in ["train", "val", "cal", "pool"]}
-    I["target"] = np.where(tgt_mask)[0]
-    I["tgt_test"] = np.where((roles == "test") & tgt_mask)[0]
-    I["test"] = np.where((roles == "test") & src_mask)[0]
+    I = {r: np.where((roles == r) & ok)[0] for r in ["train", "val", "cal", "pool"]}
+    I["target"] = np.where(tgt_mask & ok)[0]
+    I["tgt_test"] = np.where((roles == "test") & tgt_mask & ok)[0]
+    I["test"] = np.where((roles == "test") & src_mask & ok)[0]
     return I
 
 
@@ -161,10 +162,7 @@ def model_probs(xgb, model, X_all, sig, ii):
 
 def run_pooled(idx, sig, X_all, y_all, epochs, threads, log=print):
     log("\n=== Same-hospital evaluation: train on all three sites, test on held-out patients ===")
-    keep = idx.ok.values.astype(bool)
-    roles = np.full(len(idx), "", object)
-    roles[keep] = D.split_ids(idx[keep])
-    I = {r: np.where(roles == r)[0] for r in ["train", "val", "cal", "test"]}
+    I = D.pooled_roles(idx)
     xgb, model = fit_both(idx, sig, X_all, y_all, I, epochs, threads, "pooled", log)
     pt = model_probs(xgb, model, X_all, sig, I["test"])
     pc = model_probs(xgb, model, X_all, sig, I["cal"])
@@ -306,10 +304,7 @@ def run_baseline(arch="inception", epochs=15, threads=None, targets=None, pooled
     if pooled and summary.get("pooled"):
         t0 = time.time()
         log(f"\n=== {label} baseline, same-hospital evaluation ===")
-        keep = idx.ok.values.astype(bool)
-        roles = np.full(len(idx), "", object)
-        roles[keep] = D.split_ids(idx[keep])
-        I = {r: np.where(roles == r)[0] for r in ["train", "val", "cal", "test"]}
+        I = D.pooled_roles(idx)
         g = site_groups(idx, I["train"], y_all)
         model = train_model(sig, y_all, I["train"], I["val"], epochs=epochs, threads=threads, groups=g, arch=arch, log=log)
         torch.save(model.state_dict(), C.MODELS / f"{arch}_pooled.pt")
@@ -326,6 +321,94 @@ def run_baseline(arch="inception", epochs=15, threads=None, targets=None, pooled
         log(f"  finished in {(time.time() - t0) / 60:.1f} min")
         save()
 
+    FG.summary_figures(summary)
+    from .report import write_tables
+    write_tables(summary)
+    return summary
+
+
+def load_saved(tag):
+    from .models import ARCHS
+    xgb = joblib.load(C.MODELS / f"xgb_{tag}.joblib")
+    res = ARCHS["resnet"]()
+    res.load_state_dict(torch.load(C.MODELS / f"resnet_{tag}.pt", map_location="cpu"))
+    res.eval()
+    inc = None
+    p = C.MODELS / f"inception_{tag}.pt"
+    if p.exists():
+        inc = ARCHS["inception"]()
+        inc.load_state_dict(torch.load(p, map_location="cpu"))
+        inc.eval()
+    return xgb, res, inc
+
+
+def all_probs(xgb, res, inc, X_all, sig, ii):
+    out = model_probs(xgb, res, X_all, sig, ii)
+    if inc is not None:
+        out["InceptionTime"] = predict(inc, sig, ii)
+    return out
+
+
+def reevaluate(budgets=(10, 20, 50, 100, 200), repeats=5, log=print):
+    idx, sig = D.load_cache()
+    y_all = idx.label.values.astype(np.int64)
+    X_all = get_features(idx, sig, log)
+    keep = idx.ok.values.astype(bool)
+    sites = [s for s in C.SITES if (idx.site == s).any()]
+    summary = {"sites": {s: {"n": int(((idx.site == s) & keep).sum()),
+                             "class_counts": np.bincount(y_all[(idx.site == s).values & keep], minlength=3).tolist()}
+                         for s in sites}, "folds": {}, "pooled": None}
+    log("Usable ECGs per site: " + ", ".join(f"{s} {summary['sites'][s]['n']}" for s in sites))
+
+    def save():
+        with open(C.RESULTS / "results.json", "w") as f:
+            json.dump(summary, f, indent=1, default=float)
+
+    for tgt in sites:
+        t0 = time.time()
+        log(f"\n=== Re-scoring saved models, unseen site: {C.SITES[tgt]['name']} ===")
+        I = roles_for(idx, tgt)
+        xgb, res, inc = load_saved(f"unseen_{tgt}")
+        pi, pu, pc = (all_probs(xgb, res, inc, X_all, sig, I[k]) for k in ["test", "target", "cal"])
+        fold = {"train_sites": [s for s in sites if s != tgt], "n_train": int(len(I["train"])),
+                "n_target": int(len(I["target"])), "models": {}}
+        store = {}
+        for name in pi:
+            store[(name, "in_domain")] = (pi[name], y_all[I["test"]])
+            store[(name, "unseen_site")] = (pu[name], y_all[I["target"]])
+            q = CP.quantile(CP.scores(pc[name], y_all[I["cal"]]))
+            fold["models"][name] = {
+                "in_domain": summarize(pi[name], y_all[I["test"]]),
+                "unseen_site": summarize(pu[name], y_all[I["target"]]),
+                "conformal_in_domain": CP.evaluate(pi[name], y_all[I["test"]], q),
+                "conformal_unseen": CP.evaluate(pu[name], y_all[I["target"]], q),
+            }
+            r = fold["models"][name]
+            log(f"    {name}: same sites {r['in_domain']['accuracy']:.3f} | unseen site {r['unseen_site']['accuracy']:.3f} "
+                f"| unseen coverage {r['conformal_unseen']['coverage']:.3f}")
+        fold["adaptation"] = adaptation_fold(tgt, res, xgb, X_all, sig, I, y_all, budgets, repeats, log)
+        FG.fold_figures(tgt, store, fold)
+        summary["folds"][tgt] = fold
+        log(f"  finished in {(time.time() - t0) / 60:.1f} min")
+        save()
+
+    log("\n=== Re-scoring saved models, same-hospital evaluation ===")
+    I = D.pooled_roles(idx)
+    xgb, res, inc = load_saved("pooled")
+    pt, pc = all_probs(xgb, res, inc, X_all, sig, I["test"]), all_probs(xgb, res, inc, X_all, sig, I["cal"])
+    out = {"n_train": int(len(I["train"])), "n_test": int(len(I["test"])), "models": {}}
+    for name in pt:
+        r = {"all_sites": summarize(pt[name], y_all[I["test"]])}
+        for s in C.SITES:
+            m = idx.site.values[I["test"]] == s
+            if m.any():
+                r[s] = summarize(pt[name][m], y_all[I["test"]][m], ci=False)
+        r["conformal"] = CP.evaluate(pt[name], y_all[I["test"]], CP.quantile(CP.scores(pc[name], y_all[I["cal"]])))
+        out["models"][name] = r
+        log(f"    {name}: accuracy {r['all_sites']['accuracy']:.3f}, balanced {r['all_sites']['balanced_accuracy']:.3f}, "
+            f"macro AUC {r['all_sites']['macro_auc']:.3f}, coverage {r['conformal']['coverage']:.3f}")
+    summary["pooled"] = out
+    save()
     FG.summary_figures(summary)
     from .report import write_tables
     write_tables(summary)

@@ -204,6 +204,53 @@ def build_cache(workers=None, sites=None, limit=None):
     return idx
 
 
+def ptbxl_label(codes, dclass):
+    classes = {dclass.get(c) for c in codes if isinstance(dclass.get(c), str)}
+    is_str = bool(classes & C.PTBXL_STRUCTURAL_CLASSES)
+    is_rhy = bool(classes & C.PTBXL_RHYTHM_CLASSES) or bool(set(codes) & C.PTBXL_RHYTHM)
+    is_norm = bool(classes & C.PTBXL_NORMAL_CLASSES)
+    return label_from_sets(is_norm, is_rhy, is_str)
+
+
+def relabel(log=print):
+    path = C.CACHE / "index.csv"
+    idx = pd.read_csv(path)
+    if "ok_split" not in idx:
+        idx["ok_split"] = idx.ok.astype(bool)
+        idx["label_original"] = idx.label
+    st = pd.read_csv(os.path.join(str(C.SITES["ptbxl"]["path"]), "scp_statements.csv"), index_col=0)
+    dclass = st["diagnostic_class"].to_dict()
+    labels, notes = [], []
+    for site, codes in zip(idx.site, idx.codes.fillna("")):
+        cs = codes.split()
+        y, why = ptbxl_label(cs, dclass) if site == "ptbxl" else snomed_label(cs)
+        labels.append(y)
+        notes.append(why)
+    idx["label"] = labels
+    idx["label_note"] = notes
+    idx["ok"] = idx.ok_split.astype(bool) & (idx.label >= 0)
+    idx.to_csv(path, index=False)
+    changed = idx.ok_split & (idx.label != idx.label_original)
+    for s, g in idx[changed].groupby("site"):
+        moves = g.groupby(["label_original", "label"]).size()
+        log(f"  {s}: {len(g)} labels changed: " + ", ".join(
+            f"{C.CLASS_SHORT[a]}->{C.CLASS_SHORT[b] if b >= 0 else 'excluded (mixed)'} {n}" for (a, b), n in moves.items()))
+    log(f"  usable ECGs now {int(idx.ok.sum())} (was {int(idx.ok_split.sum())})")
+    return idx
+
+
+def split_mask(idx):
+    return (idx.ok_split if "ok_split" in idx else idx.ok).values.astype(bool)
+
+
+def pooled_roles(idx):
+    base = split_mask(idx)
+    ok = idx.ok.values.astype(bool)
+    roles = np.full(len(idx), "", object)
+    roles[base] = split_ids(idx[base])
+    return {r: np.where((roles == r) & ok)[0] for r in ["train", "val", "cal", "test"]}
+
+
 def load_cache():
     idx = pd.read_csv(C.CACHE / "index.csv")
     sig = np.load(C.CACHE / "signals.npy", mmap_mode="r")

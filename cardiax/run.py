@@ -66,6 +66,10 @@ def main():
     bl.add_argument("--threads", type=int)
     bl.add_argument("--targets", nargs="+", choices=list(C.SITES))
     bl.add_argument("--skip-pooled", action="store_true")
+    ex = sub.add_parser("extras", help="SHAP importance, end-to-end latency and failure examples (no retraining)")
+    ex.add_argument("--url", help="time API calls to a running Cardiax server, e.g. http://localhost:8000")
+    sub.add_parser("final", help="apply the corrected label mapping and re-score every saved model, then extras and label check")
+    sub.add_parser("labelcheck", help="diagnosis codes and heart rates behind the main errors at each unseen site")
     ad = sub.add_parser("adapt", help="re-run only the adaptation experiments with the saved models")
     ad.add_argument("--targets", nargs="+", choices=list(C.SITES))
     ad.add_argument("--repeats", type=int, default=5)
@@ -93,13 +97,28 @@ def main():
         from .experiments import run_baseline
         run_baseline(arch=args.arch, epochs=args.epochs, threads=args.threads, targets=args.targets,
                      pooled=not args.skip_pooled)
+    if args.cmd == "extras":
+        from .extras import run_extras
+        run_extras(url=args.url)
+    if args.cmd == "final":
+        from .data import relabel
+        from .experiments import reevaluate
+        from .extras import label_check, run_extras
+        print("Applying the corrected label mapping...")
+        relabel()
+        reevaluate()
+        run_extras()
+        label_check()
+    if args.cmd == "labelcheck":
+        from .extras import label_check
+        label_check()
     if args.cmd == "adapt":
         from .experiments import readapt
         readapt(targets=args.targets, repeats=args.repeats)
-    if args.cmd in ("report", "train", "all", "adapt", "baseline"):
+    if args.cmd in ("report", "train", "all", "adapt", "baseline", "final"):
         from .report import print_report
         print_report()
-    if args.cmd in ("samples", "all", "adapt"):
+    if args.cmd in ("samples", "all", "adapt", "final"):
         export_samples()
     print(f"\nFinished in {(time.time() - t0) / 60:.1f} min")
 
