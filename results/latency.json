@@ -1,0 +1,46 @@
+{
+ "pipeline": [
+  {
+   "stage": "read file",
+   "median_ms": 2.469099999871105,
+   "p95_ms": 2.955464978003874
+  },
+  {
+   "stage": "preprocess",
+   "median_ms": 3.3055500243790448,
+   "p95_ms": 3.7651749618817116
+  },
+  {
+   "stage": "features",
+   "median_ms": 4.639499995391816,
+   "p95_ms": 5.636915005743504
+  },
+  {
+   "stage": "XGBoost",
+   "median_ms": 1.5774999628774822,
+   "p95_ms": 2.179809962399303
+  },
+  {
+   "stage": "ResNet",
+   "median_ms": 8.880000037606806,
+   "p95_ms": 15.397599950665604
+  },
+  {
+   "stage": "ensemble + conformal",
+   "median_ms": 0.1895000459626317,
+   "p95_ms": 0.22600502707064146
+  },
+  {
+   "stage": "total",
+   "median_ms": 21.021699998527765,
+   "p95_ms": 29.73319499869831
+  }
+ ],
+ "n": 50,
+ "server": {
+  "median_ms": 268.11939995968714,
+  "p95_ms": 312.28355494677095,
+  "upload_kb": 117.86484375,
+  "note": "full API call in-process: upload parsing, model, lead attributions, note"
+ }
+}

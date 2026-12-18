@@ -1,0 +1,9 @@
+feature group,Normal,Rhythm / conduction,Structural / ischemic,total
+Median-beat waveform,3.4789,3.8464,4.1671,11.4925
+"Rhythm (RR, heart rate)",0.4676,2.4928,0.355,3.3153
+Signal statistics,0.6371,0.7965,0.7392,2.1728
+T wave,0.4279,0.2808,1.0306,1.7393
+QRS amplitude and shape,0.3618,0.4084,0.5667,1.337
+Spectral power,0.3057,0.3729,0.3787,1.0573
+ST level,0.1143,0.1051,0.1104,0.3298
+Age and sex,0.1048,0.0625,0.0327,0.2

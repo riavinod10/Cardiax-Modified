@@ -1,17 +1,17 @@
 | Unseen site                       | Model                       | Class                 |   Sensitivity |   Specificity |   Sens @ 90% spec |   Sens @ 95% spec |   AUPRC |
 |:----------------------------------|:----------------------------|:----------------------|--------------:|--------------:|------------------:|------------------:|--------:|
-| PTB-XL (Germany)                  | Features + XGBoost          | Normal                |         0.679 |         0.805 |             0.544 |             0.401 |   0.784 |
-| PTB-XL (Germany)                  | Features + XGBoost          | Rhythm / conduction   |         0.756 |         0.738 |             0.262 |             0.139 |   0.447 |
-| PTB-XL (Germany)                  | Features + XGBoost          | Structural / ischemic |         0.540 |         0.942 |             0.634 |             0.515 |   0.789 |
-| PTB-XL (Germany)                  | 1D ResNet                   | Normal                |         0.742 |         0.732 |             0.488 |             0.318 |   0.763 |
-| PTB-XL (Germany)                  | 1D ResNet                   | Rhythm / conduction   |         0.692 |         0.789 |             0.339 |             0.185 |   0.454 |
-| PTB-XL (Germany)                  | 1D ResNet                   | Structural / ischemic |         0.524 |         0.956 |             0.648 |             0.543 |   0.793 |
-| PTB-XL (Germany)                  | Ensemble (XGBoost + ResNet) | Normal                |         0.718 |         0.774 |             0.538 |             0.385 |   0.787 |
-| PTB-XL (Germany)                  | Ensemble (XGBoost + ResNet) | Rhythm / conduction   |         0.741 |         0.768 |             0.348 |             0.164 |   0.473 |
-| PTB-XL (Germany)                  | Ensemble (XGBoost + ResNet) | Structural / ischemic |         0.541 |         0.954 |             0.665 |             0.561 |   0.807 |
-| PTB-XL (Germany)                  | InceptionTime               | Normal                |         0.686 |         0.783 |             0.459 |             0.293 |   0.755 |
-| PTB-XL (Germany)                  | InceptionTime               | Rhythm / conduction   |         0.706 |         0.783 |             0.431 |             0.265 |   0.507 |
-| PTB-XL (Germany)                  | InceptionTime               | Structural / ischemic |         0.568 |         0.911 |             0.587 |             0.490 |   0.750 |
+| PTB-XL (Germany)                  | Features + XGBoost          | Normal                |         0.698 |         0.797 |             0.555 |             0.410 |   0.786 |
+| PTB-XL (Germany)                  | Features + XGBoost          | Rhythm / conduction   |         0.762 |         0.767 |             0.241 |             0.135 |   0.483 |
+| PTB-XL (Germany)                  | Features + XGBoost          | Structural / ischemic |         0.564 |         0.942 |             0.651 |             0.540 |   0.789 |
+| PTB-XL (Germany)                  | 1D ResNet                   | Normal                |         0.760 |         0.722 |             0.494 |             0.325 |   0.766 |
+| PTB-XL (Germany)                  | 1D ResNet                   | Rhythm / conduction   |         0.695 |         0.814 |             0.368 |             0.204 |   0.527 |
+| PTB-XL (Germany)                  | 1D ResNet                   | Structural / ischemic |         0.541 |         0.956 |             0.665 |             0.561 |   0.793 |
+| PTB-XL (Germany)                  | Ensemble (XGBoost + ResNet) | Normal                |         0.737 |         0.765 |             0.547 |             0.392 |   0.790 |
+| PTB-XL (Germany)                  | Ensemble (XGBoost + ResNet) | Rhythm / conduction   |         0.747 |         0.797 |             0.326 |             0.157 |   0.511 |
+| PTB-XL (Germany)                  | Ensemble (XGBoost + ResNet) | Structural / ischemic |         0.562 |         0.954 |             0.682 |             0.582 |   0.807 |
+| PTB-XL (Germany)                  | InceptionTime               | Normal                |         0.702 |         0.774 |             0.465 |             0.297 |   0.756 |
+| PTB-XL (Germany)                  | InceptionTime               | Rhythm / conduction   |         0.706 |         0.808 |             0.449 |             0.282 |   0.574 |
+| PTB-XL (Germany)                  | InceptionTime               | Structural / ischemic |         0.592 |         0.911 |             0.611 |             0.514 |   0.753 |
 | Chapman-Shaoxing / Ningbo (China) | Features + XGBoost          | Normal                |         0.838 |         0.723 |             0.681 |             0.598 |   0.752 |
 | Chapman-Shaoxing / Ningbo (China) | Features + XGBoost          | Rhythm / conduction   |         0.647 |         0.943 |             0.827 |             0.617 |   0.979 |
 | Chapman-Shaoxing / Ningbo (China) | Features + XGBoost          | Structural / ischemic |         0.773 |         0.922 |             0.805 |             0.735 |   0.603 |
