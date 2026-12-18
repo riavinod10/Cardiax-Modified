@@ -100,6 +100,23 @@ def site_label(body: LabelIn):
     return clean(engine.site_status())
 
 
+class FeedbackIn(BaseModel):
+    id: int
+    label: str
+
+
+@app.post("/api/feedback")
+def feedback(body: FeedbackIn):
+    need_model()
+    if body.label not in C.CLASSES:
+        raise HTTPException(400, "Unknown label")
+    try:
+        engine.add_feedback(body.id, body.label)
+    except KeyError:
+        raise HTTPException(404, "That ECG is no longer in this session")
+    return clean(engine.site_status())
+
+
 @app.post("/api/site/adapt")
 def site_adapt():
     need_model()

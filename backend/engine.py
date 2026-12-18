@@ -54,6 +54,14 @@ class Engine:
         src = head_probs(self.W, self.b, self.demo["E_raw_cal"])
         self.qhat = CP.quantile(CP.scores(src, self.demo["y_cal"]))
         self.train_sites = [s for s in C.SITES if s != self.site]
+        self.train_accuracy = None
+        try:
+            t = pd.read_csv(C.RESULTS / "tables" / "loso.csv")
+            row = t[(t["Unseen site"] == C.SITES[self.site]["name"]) & t["Model"].str.startswith("Ensemble")]
+            if len(row):
+                self.train_accuracy = float(row["Acc (same sites)"].iloc[0])
+        except Exception:
+            pass
         self.reset_site()
 
     def info(self):
@@ -120,6 +128,7 @@ class Engine:
         else:
             W, b, q, net = self.W, self.b, self.qhat, self.model
         p, _ = self._probs(x, W, b, net, meta)
+        fid = self._remember(x, meta)
         m = CP.sets(p[None], q)[0]
         size = int(m.sum())
         decision = "accept" if size == 1 else "review" if size == 2 else "defer"
@@ -143,6 +152,8 @@ class Engine:
                         "r_peaks": peaks.tolist()},
             "meta": {k: (None if (isinstance(v, float) and np.isnan(v)) else v) for k, v in meta.items()},
             "model": "site-adapted" if use_site_model else "base",
+            "model_detail": self.model_detail() if use_site_model else "trained at the other hospitals only",
+            "feedback_id": fid,
         }
         res["note"] = self.note(res)
         return res
@@ -172,6 +183,35 @@ class Engine:
         return {"text": facts + " " + action + " This is decision support and needs clinician confirmation.",
                 "source": "template"}
 
+    @torch.no_grad()
+    def _remember(self, x, meta):
+        t = torch.from_numpy(x[None].astype(np.float32))
+        f = FT.extract(x, meta.get("age", np.nan), meta.get("sex", np.nan))[None]
+        px = self.xgb.predict_proba(f)
+        item = {"raw": ens_features(self.model.embed(t).numpy(), px)[0],
+                "adabn": ens_features(self.model_site.embed(t).numpy(), px)[0], "label": None}
+        self.uploads.append(item)
+        if len(self.uploads) > 500:
+            self.uploads.pop(0)
+            self.upload_offset += 1
+        return self.upload_offset + len(self.uploads) - 1
+
+    def add_feedback(self, fid, label):
+        i = int(fid) - self.upload_offset
+        if i < 0 or i >= len(self.uploads):
+            raise KeyError(fid)
+        self.uploads[i]["label"] = C.CLASSES.index(label)
+        return self.feedback_count()
+
+    def feedback_count(self):
+        return sum(u["label"] is not None for u in self.uploads)
+
+    def model_detail(self):
+        n = len(self.history) - 1
+        if n <= 0:
+            return "not tuned to this hospital yet"
+        return f"tuned to this hospital with {self.history[-1]['labels']} cardiologist reads"
+
     def _sets(self, part):
         d = self.demo
         return {"raw": d[f"E_raw_{part}"], "adabn": d[f"E_{part}"]}
@@ -182,10 +222,14 @@ class Engine:
         self.agent = SiteAgent(self.W, self.b, src, d["y_cal"])
         self.labels = {}
         self.queue = []
+        self.uploads = getattr(self, "uploads", [])
+        self.upload_offset = getattr(self, "upload_offset", 0)
+        for u in self.uploads:
+            u["label"] = None
         self.history = []
         self.rng = np.random.default_rng(C.SEED)
         self.history.append({"round": 0, "labels": 0, "choice": "original model",
-                             **self._site_metrics("Base model (before adaptation)")})
+                             **self._site_metrics("Before tuning")})
 
     def _site_metrics(self, label):
         d = self.demo
@@ -201,7 +245,9 @@ class Engine:
         mon = self.agent.monitor(self._sets("pool")[self.agent.model.emb])
         return {"site": C.SITES[self.site]["name"], "pool_size": int(len(d["y_pool"])), "test_size": int(len(d["y_test"])),
                 "monitor": mon, "queue": self.queue, "labelled": len(self.labels), "history": self.history,
-                "choice": self.agent.model.describe(), "candidates": self.agent.choice_log}
+                "choice": self.agent.model.describe(), "candidates": self.agent.choice_log,
+                "feedback": self.feedback_count(), "adapted": len(self.history) > 1, "model_detail": self.model_detail(),
+                "train_accuracy": self.train_accuracy}
 
     def _preview_for(self, pool_i):
         try:
@@ -240,9 +286,16 @@ class Engine:
         y = np.array([self.labels[i][0] for i in ids], np.int64)
         mask = np.array([self.labels[i][1] == "calibration" for i in ids], bool)
         pool = self._sets("pool")
-        self.agent.adapt({e: pool[e][ids] for e in pool}, y, random_mask=mask)
-        self.history.append({"round": len(self.history), "labels": len(self.labels), "choice": self.agent.model.describe(),
-                             **self._site_metrics(f"After {len(self.labels)} labels: {self.agent.model.describe()}")})
+        X = {e: pool[e][ids] for e in pool}
+        fb = [u for u in self.uploads if u["label"] is not None]
+        if fb:
+            X = {e: np.concatenate([X[e], np.stack([u[e] for u in fb])]) for e in X}
+            y = np.concatenate([y, np.array([u["label"] for u in fb], np.int64)])
+            mask = np.concatenate([mask, np.zeros(len(fb), bool)])
+        n = len(y)
+        self.agent.adapt(X, y, random_mask=mask)
+        self.history.append({"round": len(self.history), "labels": n, "choice": self.agent.model.describe(),
+                             **self._site_metrics(f"After {n} reads: {self.agent.model.describe()}")})
         return self.site_status()
 
     def results(self):

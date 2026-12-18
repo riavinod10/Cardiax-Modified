@@ -12,13 +12,7 @@ Three categories: **Normal**, **Rhythm / conduction** (AF, flutter, bundle branc
 | Chapman-Shaoxing / Ningbo (China) | 45,152 | physionet.org/content/ecg-arrhythmia |
 | Georgia (USA) | 10,344 | PhysioNet/CinC Challenge 2021 |
 
-Expected layout (change with the `CARDIAX_DATA` environment variable):
-
-```
-D:\Datasets\ptb-xl      ptbxl_database.csv, scp_statements.csv, records500\...
-D:\Datasets\chapman     WFDBRecords\..., ConditionNames_SNOMED-CT.csv
-D:\Datasets\georgia     g1\E00001.hea / .mat ...
-```
+Put the three datasets in folders named `ptb-xl`, `chapman` and `georgia` inside one data folder, and point `CARDIAX_DATA` at it.
 
 `download_datasets.py` fetches PTB-XL and Chapman from PhysioNet's open S3 mirror. `verify_datasets.py` checks all three folders.
 
@@ -38,9 +32,7 @@ D:\Datasets\georgia     g1\E00001.hea / .mat ...
 
 ## Run
 
-```powershell
-& "$env:USERPROFILE\anaconda3\python.exe" -m venv D:\venvs\cardiax-v2
-D:\venvs\cardiax-v2\Scripts\activate
+```bash
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 
@@ -49,26 +41,54 @@ python -m cardiax.run all
 python -m cardiax.run report
 ```
 
-The first `all` is a quick trial on 1,500 ECGs per site. The second runs everything (about 2–3 hours on a laptop CPU; `--epochs 15` is faster): it builds a 100 Hz cache in `D:\Datasets\cardiax_cache`, extracts features, trains and tests one fold per hospital, runs the adaptation experiments, trains the same-hospital models, writes `results/` and exports sample ECGs for the app.
+The first `all` is a quick trial on 1,500 ECGs per site. The second runs everything (about 2–3 hours on a laptop CPU; `--epochs 15` is faster): it builds a 100 Hz cache in the data folder, extracts features, trains and tests one fold per hospital, runs the adaptation experiments, trains the same-hospital models, writes `results/` and exports sample ECGs for the app.
 
-Single steps: `prepare`, `labels`, `train [--targets georgia] [--epochs 10]`, `adapt` (re-runs only the adaptation experiments with the saved models), `baseline` (trains InceptionTime on the same splits and adds it to every table), `report`, `samples`.
+Single steps: `prepare`, `labels`, `train [--targets georgia] [--epochs 10]`, `adapt` (re-runs only the adaptation experiments with the saved models), `baseline` (trains InceptionTime on the same splits and adds it to every table), `extras [--url <server>]` (SHAP importance, end-to-end latency, failure examples), `final` (applies the corrected label mapping, re-scores every saved model, then runs `extras` and `labelcheck`), `labelcheck` (diagnosis codes and heart rates behind the main errors at each unseen site), `report`, `samples`.
+
+## Project structure
+
+```
+cardiax-v2/
+├── cardiax/                  core library
+│   ├── config.py             sites, label code sets, settings
+│   ├── data.py               reading WFDB records, labels, preprocessing, cache, patient-wise splits
+│   ├── features.py           609 ECG features (rhythm, median beat, spectra, statistics)
+│   ├── models.py             1D ResNet, InceptionTime, training, AdaBN
+│   ├── conformal.py          conformal prediction sets
+│   ├── agent.py              site-adaptation agent and baselines
+│   ├── metrics.py            accuracy, AUC, calibration, sensitivity at fixed specificity
+│   ├── experiments.py        leave-one-site-out and same-hospital experiments
+│   ├── extras.py             SHAP, latency, failure examples, label check
+│   ├── figures.py            result figures
+│   ├── report.py             result tables
+│   └── run.py                command-line entry point
+├── backend/                  FastAPI server (app.py, engine.py)
+├── frontend/                 React + Vite app (src/pages, src/components)
+├── samples/                  sample Georgia ECGs for the app
+├── results/                  results.json, tables/, figures/
+├── paper/figures/            figures and tables used in the paper
+├── models/                   trained models (created by training, not in the repo)
+├── download_datasets.py
+├── verify_datasets.py
+└── requirements.txt
+```
 
 ## App
 
-```powershell
+```bash
 cd frontend
 npm install
 npm run build
 cd ..
-uvicorn backend.app:app --port 8000
+uvicorn backend.app:app
 ```
 
-Open http://localhost:8000.
+Then open the address that uvicorn prints. The app needs the trained models in `models/`, which are not in the repository: run the training steps above first.
 
-- **Analyze**: upload a 12-lead CSV (columns I … V6, in mV) or a WFDB `.hea` with its `.mat`/`.dat`. Shows the prediction set, the triage decision, the lead-by-lead influence and a short note.
-- **New hospital**: the deployment agent on Georgia: drift report, label requests, adaptation, and accuracy and coverage after each round on held-out Georgia ECGs.
-- **Results**: every table and figure from the experiments.
+- **Analyze ECG**: upload a 12-lead CSV (columns I … V6, in mV) or a WFDB `.hea` with its `.mat`/`.dat`, or pick a sample. Shows the prediction set, the triage decision (accept, review or defer), the lead-by-lead influence and a short note. The doctor can agree with or correct each result; those reads are used the next time the model is tuned. The result always comes from the hospital's current model.
+- **Tune to hospital**: the site agent at the new hospital (Georgia). It shows how well the model does there, picks ECGs for the doctor to read, and updates the model and its confidence threshold from those reads and the ones given on the Analyze page.
+- **Model performance**: every table and figure from the experiments.
 
-For development, run `npm run dev` in `frontend` (port 5173, proxied to the backend on 8000).
+For development, keep the backend running and run `npm run dev` in `frontend`; the dev server forwards API calls to the backend.
 
 Set `CARDIAX_OLLAMA_MODEL` (for example `llama3.2`) to have the note written by a local Ollama model. It is given only the prediction set, probabilities, heart rate and lead influence, and falls back to a fixed template.
